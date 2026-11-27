@@ -214,7 +214,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         if (this._running || this._paused) this.set_applet_label(DialPaint._fmt(this._remaining));
         else if (this._total > 0 && this._remaining > 0) this.set_applet_label(DialPaint._fmt(this._total));
         else if (this._total > 0) this.set_applet_label(_("时间到"));
-        else this.set_applet_label("--:--");
+        else this.set_applet_label("");
         if (this._startItem) this._startItem.label.set_text(this._running ? _("暂停") : _("开始"));
         this._repaint();
     }
