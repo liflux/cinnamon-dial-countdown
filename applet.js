@@ -12,8 +12,8 @@ const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
 
 const UUID = "dial-countdown@aug";
-const Gettext = imports.gettext.domain(UUID);
-const _ = Gettext.gettext;
+const Gettext = imports.gettext;
+const _ = Gettext.gettext;   // domain 在构造函数里绑定到 applet 自带 locale 目录
 
 // 引入同目录绘制模块（本机 xlet 惯用法：appletMeta[uuid].path）
 const APPLET_PATH = imports.ui.appletManager.appletMeta[UUID].path;
@@ -29,6 +29,9 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         super(orientation, panel_height, instance_id);
         this.metadata = metadata;
 
+        Gettext.bindtextdomain(UUID, GLib.build_filenamev([this.metadata.path, "locale"]));
+        Gettext.textdomain(UUID);
+
         this._total = 0;       // 目标时长（秒）
         this._remaining = 0;   // 剩余（秒）
         this._running = false;
@@ -37,7 +40,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this._tickId = 0;
         this._lastT = 0;
 
-        this.set_applet_tooltip(_("表盘倒计时：滑动指针设定时间，点击开始/暂停，右键归零"));
+        this.set_applet_tooltip(_("Dial countdown: slide the hand to set the time, click to start/pause, right-click to reset"));
         this.set_applet_icon_path(this.metadata.path + "/dial-icon.svg");
         this.set_applet_label("--:--");
 
@@ -63,23 +66,21 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this._area.connect("scroll-event", (a, e) => this._onScroll(e));
 
         const dialItem = new PopupMenu.PopupBaseMenuItem({ reactive: false });
-        const dialBin = new St.Bin({
-            child: this._area,
-            x_fill: true,
-            x_align: Clutter.ActorAlign.CENTER
-        });
-        dialItem.addActor(dialBin);
+        // 6.6 的 addActor 无对齐参数：由子 actor 的 x_align 决定居中
+        this._area.x_align = Clutter.ActorAlign.CENTER;
+        this._area.x_fill = false;
+        dialItem.addActor(this._area);
         this.menu.addMenuItem(dialItem);
 
-        this._startItem = new PopupMenu.PopupMenuItem(_("开始 / 暂停"));
+        this._startItem = new PopupMenu.PopupMenuItem(_("Start"));
         this._startItem.connect("activate", () => this._toggle());
         this.menu.addMenuItem(this._startItem);
 
-        const resetItem = new PopupMenu.PopupMenuItem(_("归零"));
+        const resetItem = new PopupMenu.PopupMenuItem(_("Reset"));
         resetItem.connect("activate", () => this._reset());
         this.menu.addMenuItem(resetItem);
 
-        this._soundItem = new PopupMenu.PopupSwitchMenuItem(_("声音提示"), true);
+        this._soundItem = new PopupMenu.PopupSwitchMenuItem(_("Sound alert"), true);
         this._soundItem.connect("toggled", (item, state) => { this._sound = state; });
         this.menu.addMenuItem(this._soundItem);
     }
@@ -198,7 +199,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
     }
 
     _onFinished() {
-        Main.notify(_("倒计时结束"), _("时间到！"));
+        Main.notify(_("Countdown finished"), _("Time is up!"));
         if (this._sound) this._playSound();
     }
 
@@ -217,9 +218,9 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     _sync() {
         if (this._running || this._paused) this.set_applet_label(DialPaint._fmt(this._remaining));
-        else if (this._total > 0 && this._remaining === 0) this.set_applet_label(_("时间到"));
+        else if (this._total > 0 && this._remaining === 0) this.set_applet_label(_("Time is up"));
         else this.set_applet_label("");
-        if (this._startItem) this._startItem.label.set_text(this._running ? _("暂停") : _("开始"));
+        if (this._startItem) this._startItem.label.set_text(this._running ? _("Pause") : _("Start"));
         this._repaint();
     }
 
@@ -227,12 +228,20 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         if (this._canvas) this._canvas.invalidate();
     }
 
+    _hint() {
+        if (this._total === 0) return _("Slide the hand to set the time");
+        if (this._remaining === this._total) return _("Click to start · scroll to adjust");
+        if (!this._running && !this._paused) return _("Right-click to reset");
+        return "";
+    }
+
     _onDraw(cr, w, h) {
         DialPaint.paintDial(cr, w, h, global.ui_scale || 1, {
             total: this._total,
             remaining: this._remaining,
             running: this._running,
-            paused: this._paused
+            paused: this._paused,
+            hint: this._hint()
         });
     }
 

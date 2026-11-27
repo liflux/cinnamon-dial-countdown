@@ -112,16 +112,17 @@ var paintDial = function (cr, w, h, S, state) {
     cr.moveTo(cx - disp.length * 7 * S, cy - 2 * S);
     cr.showText(disp);
 
-    // 提示语
-    let hint = "";
-    if (state.total === 0) hint = "滑动指针设定时间";
-    else if (state.remaining === state.total) hint = "点击开始 · 滚轮微调";
-    else if (!state.running && !state.paused) hint = "右键归零";
-    if (hint) {
+    // 提示语（由调用方传入，翻译在 UI 层处理）
+    if (state.hint) {
         cr.selectFontFace("sans-serif", Cairo.FontSlant.NORMAL, Cairo.FontWeight.NORMAL);
         cr.setFontSize(11 * S);
         rgb(COL_HINT);
-        cr.moveTo(cx - hint.length * 5.5 * S, cy + 20 * S);
-        cr.showText(hint);
+        let tw = state.hint.length * 5.5 * S;   // 兜底估算
+        try {
+            const ext = cr.textExtents(state.hint);
+            if (ext && ext.width > 0) tw = ext.width;
+        } catch (e) {}
+        cr.moveTo(cx - tw / 2, cy + 20 * S);
+        cr.showText(state.hint);
     }
 };

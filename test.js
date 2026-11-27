@@ -34,9 +34,9 @@ function render(name, frames) {
     print("wrote " + name + ".png");
 }
 
-const fresh = (sec) => ({ total: sec, remaining: sec, running: false, paused: false });
+const fresh = (sec, hint) => ({ total: sec, remaining: sec, running: false, paused: false, hint: hint || "" });
 
-render("1-fresh60", [fresh(3600)]);                     // 全圆弧 + 指针指 60：回归「弦线」bug
+render("1-fresh60", [fresh(3600, "Click to start · scroll to adjust")]);  // 全圆弧+指针指60：回归「弦线」bug
 render("2-fresh21", [fresh(1260)]);                     // 弧 12→21，指针指 21
 render("3-run15of60", [{ total: 3600, remaining: 900, running: true, paused: false }]);
 render("4-paused10of21", [{ total: 1260, remaining: 600, running: false, paused: true }]);
