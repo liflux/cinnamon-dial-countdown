@@ -22,8 +22,9 @@ cp -r dial-countdown@aug ~/.local/share/cinnamon/applets/
 | 滑动鼠标 | 指针跟随，一圈 = 60 分钟，大刻度 5 分钟 |
 | 左键 | 开始 / 暂停（走完后再点 = 归零） |
 | 右键 | 归零 |
-| 滚轮 | ±1 分钟 |
-| 面板文字 | 实时剩余 mm:ss；到点弹通知 + 提示音（菜单内可关） |
+| 滚轮 | ±1 分钟（支持平滑滚动） |
+| 面板文字 | 启动后实时剩余 mm:ss；到点弹通知 + 提示音（菜单内可关） |
+| 语言 | 菜单底部「Language / 语言」循环切换 Auto / English / 中文，也可在小程序设置对话框中选择，持久化保存 |
 
 ## 测试
 
@@ -42,6 +43,7 @@ dial-countdown@aug/
 ├── applet.js        # 面板交互、计时、菜单
 ├── DialPaint.js     # 表盘绘制（纯 cairo，可独立测试）
 ├── test.js          # 离线渲染冒烟测试（cjs 运行）
+├── settings-schema.json
 └── stylesheet.css
 ```
 

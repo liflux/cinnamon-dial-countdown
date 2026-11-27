@@ -1,0 +1,19 @@
+{
+    "language": {
+        "type": "dropdown",
+        "default": "auto",
+        "description": "Language / 语言",
+        "tooltip": "UI language; Auto follows the system language",
+        "options": {
+            "Auto (follow system)": "auto",
+            "English": "en",
+            "中文": "zh_CN"
+        }
+    },
+    "soundOn": {
+        "type": "checkbox",
+        "default": true,
+        "description": "Play sound on finish",
+        "tooltip": "Play a sound when the countdown finishes"
+    }
+}

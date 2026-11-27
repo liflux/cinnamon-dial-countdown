@@ -12,8 +12,39 @@ const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
 
 const UUID = "dial-countdown@aug";
-const Gettext = imports.gettext;
-const _ = Gettext.gettext;   // domain 在构造函数里绑定到 applet 自带 locale 目录
+const Settings = imports.ui.settings;
+
+// 文案表：手动语言切换需绕开进程级 locale，故不用 gettext
+const STRINGS = {
+    en: {
+        tooltip: "Dial countdown: slide the hand to set the time, click to start/pause, right-click to reset",
+        start: "Start",
+        pause: "Pause",
+        reset: "Reset",
+        sound: "Sound alert",
+        finishedTitle: "Countdown finished",
+        finishedBody: "Time is up!",
+        timeUp: "Time is up",
+        hintSet: "Slide the hand to set the time",
+        hintStart: "Click to start · scroll to adjust",
+        hintReset: "Right-click to reset",
+        langMenu: "Language"
+    },
+    zh_CN: {
+        tooltip: "表盘倒计时：滑动指针设定时间，点击开始/暂停，右键归零",
+        start: "开始",
+        pause: "暂停",
+        reset: "归零",
+        sound: "声音提示",
+        finishedTitle: "倒计时结束",
+        finishedBody: "时间到！",
+        timeUp: "时间到",
+        hintSet: "滑动指针设定时间",
+        hintStart: "点击开始 · 滚轮微调",
+        hintReset: "右键归零",
+        langMenu: "语言"
+    }
+};
 
 // 引入同目录绘制模块（本机 xlet 惯用法：appletMeta[uuid].path）
 const APPLET_PATH = imports.ui.appletManager.appletMeta[UUID].path;
@@ -29,24 +60,28 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         super(orientation, panel_height, instance_id);
         this.metadata = metadata;
 
-        Gettext.bindtextdomain(UUID, GLib.build_filenamev([this.metadata.path, "locale"]));
-        Gettext.textdomain(UUID);
+        this.settings = new Settings.AppletSettings(this, UUID, instance_id);
+        this.settings.bindProperty(Settings.BindingDirection.IN, "language", "language", () => this._applyLang());
+        this.settings.bindProperty(Settings.BindingDirection.IN, "soundOn", "soundOn", null);
+        this._applyLang();
 
         this._total = 0;       // 目标时长（秒）
         this._remaining = 0;   // 剩余（秒）
         this._running = false;
         this._paused = false;
-        this._sound = true;
         this._tickId = 0;
         this._lastT = 0;
+        this._scrollAcc = 0;   // 平滑滚动增量累积
 
-        this.set_applet_tooltip(_("Dial countdown: slide the hand to set the time, click to start/pause, right-click to reset"));
+        this.set_applet_tooltip(this.tr("tooltip"));
         this.set_applet_icon_path(this.metadata.path + "/dial-icon.svg");
         this.set_applet_label("--:--");
 
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
         this.menuManager.addMenu(this.menu);
+        // 主题给 .menu 设了 min-width: 15em，会把弹窗撑宽导致表盘偏左；内联样式优先级最高
+        this.menu.actor.set_style("min-width: 0px;");
         this._buildMenu();
         this._sync();
     }
@@ -72,17 +107,23 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         dialItem.addActor(this._area);
         this.menu.addMenuItem(dialItem);
 
-        this._startItem = new PopupMenu.PopupMenuItem(_("Start"));
+        this._startItem = new PopupMenu.PopupMenuItem(this.tr("start"));
         this._startItem.connect("activate", () => this._toggle());
         this.menu.addMenuItem(this._startItem);
 
-        const resetItem = new PopupMenu.PopupMenuItem(_("Reset"));
+        const resetItem = new PopupMenu.PopupMenuItem(this.tr("reset"));
         resetItem.connect("activate", () => this._reset());
         this.menu.addMenuItem(resetItem);
 
-        this._soundItem = new PopupMenu.PopupSwitchMenuItem(_("Sound alert"), true);
-        this._soundItem.connect("toggled", (item, state) => { this._sound = state; });
+        this._soundItem = new PopupMenu.PopupSwitchMenuItem(this.tr("sound"), !!this.soundOn);
+        this._soundItem.connect("toggled", (item, state) => {
+            this.settings.setValue("soundOn", state);
+        });
         this.menu.addMenuItem(this._soundItem);
+
+        this._langItem = new PopupMenu.PopupMenuItem("");
+        this._langItem.connect("activate", () => this._cycleLang());
+        this.menu.addMenuItem(this._langItem);
     }
 
     on_applet_clicked() {
@@ -127,10 +168,21 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     _onScroll(e) {
         if (!this._fresh()) return Clutter.EVENT_PROPAGATE;
-        const dir = e.get_scroll_direction();
-        let mins = Math.round(this._total / 60) + (dir === Clutter.ScrollDirection.UP ? 1 : -1);
-        mins = Math.max(1, Math.min(MIN_PER_REV, mins));
-        this._setTotal(mins * 60);
+        if (e.get_scroll_direction() === Clutter.ScrollDirection.SMOOTH) {
+            // 触控板/平滑滚动：方向恒为 SMOOTH，必须用增量累积（向上 dy<0）
+            const [, dy] = e.get_scroll_delta();
+            this._scrollAcc += -dy;
+        } else {
+            this._scrollAcc += e.get_scroll_direction() === Clutter.ScrollDirection.UP ? 1 : -1;
+        }
+        while (this._scrollAcc >= 1) {
+            this._scrollAcc -= 1;
+            this._setTotal(Math.min(MIN_PER_REV * 60, this._total + 60));
+        }
+        while (this._scrollAcc <= -1) {
+            this._scrollAcc += 1;
+            this._setTotal(Math.max(60, this._total - 60));
+        }
         return Clutter.EVENT_PROPAGATE;
     }
 
@@ -199,8 +251,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
     }
 
     _onFinished() {
-        Main.notify(_("Countdown finished"), _("Time is up!"));
-        if (this._sound) this._playSound();
+        Main.notify(this.tr("finishedTitle"), this.tr("finishedBody"));
+        if (this.soundOn) this._playSound();
     }
 
     _playSound() {
@@ -218,9 +270,10 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     _sync() {
         if (this._running || this._paused) this.set_applet_label(DialPaint._fmt(this._remaining));
-        else if (this._total > 0 && this._remaining === 0) this.set_applet_label(_("Time is up"));
+        else if (this._total > 0 && this._remaining === 0) this.set_applet_label(this.tr("timeUp"));
         else this.set_applet_label("");
-        if (this._startItem) this._startItem.label.set_text(this._running ? _("Pause") : _("Start"));
+        if (this._startItem) this._startItem.label.set_text(this._running ? this.tr("pause") : this.tr("start"));
+        if (this._langItem) this._updateLangItem();
         this._repaint();
     }
 
@@ -229,10 +282,36 @@ class DialCountdownApplet extends Applet.TextIconApplet {
     }
 
     _hint() {
-        if (this._total === 0) return _("Slide the hand to set the time");
-        if (this._remaining === this._total) return _("Click to start · scroll to adjust");
-        if (!this._running && !this._paused) return _("Right-click to reset");
+        if (this._total === 0) return this.tr("hintSet");
+        if (this._remaining === this._total) return this.tr("hintStart");
+        if (!this._running && !this._paused) return this.tr("hintReset");
         return "";
+    }
+
+    tr(key) {
+        return this._tr[key];
+    }
+
+    _applyLang() {
+        let lang = this.language || "auto";
+        if (lang === "auto") {
+            lang = GLib.get_language_names().some((l) => l.indexOf("zh") === 0) ? "zh_CN" : "en";
+        }
+        this._tr = STRINGS[lang] || STRINGS.en;
+        if (this._soundItem) this._soundItem.setToggleState(!!this.soundOn);
+        this._updateLangItem();
+        this._sync();
+    }
+
+    _updateLangItem() {
+        const names = { auto: "Auto", en: "English", zh_CN: "中文" };
+        this._langItem.label.set_text(this.tr("langMenu") + ": " + names[this.language || "auto"]);
+    }
+
+    _cycleLang() {
+        const order = ["auto", "en", "zh_CN"];
+        const next = order[(order.indexOf(this.language || "auto") + 1) % order.length];
+        this.settings.setValue("language", next);   // 触发 _applyLang 回调
     }
 
     _onDraw(cr, w, h) {
