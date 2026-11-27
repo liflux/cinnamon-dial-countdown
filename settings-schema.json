@@ -1,6 +1,6 @@
 {
     "language": {
-        "type": "dropdown",
+        "type": "combobox",
         "default": "auto",
         "description": "Language / 语言",
         "tooltip": "UI language; Auto follows the system language",

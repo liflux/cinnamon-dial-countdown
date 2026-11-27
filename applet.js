@@ -304,6 +304,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
     }
 
     _updateLangItem() {
+        if (!this._langItem) return; // 构造期间绑定回调会先触发，菜单尚未建立
         const names = { auto: "Auto", en: "English", zh_CN: "中文" };
         this._langItem.label.set_text(this.tr("langMenu") + ": " + names[this.language || "auto"]);
     }
