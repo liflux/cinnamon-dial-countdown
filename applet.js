@@ -54,7 +54,8 @@ imports.searchPath.unshift(APPLET_PATH);
 const DialPaint = imports.DialPaint;
 
 const MIN_PER_REV = DialPaint.MIN_PER_REV;   // 表盘一圈 = 60 分钟
-const DIAL_SIZE = 240;                       // 逻辑像素（乘 ui_scale）
+const DIAL_SIZE = 240;                       // 表盘逻辑尺寸（乘 ui_scale）
+const AREA_W = 256;                          // 画布逻辑宽度：弹窗定宽 304 的内容行
 const TICK_MS = 250;
 
 class DialCountdownApplet extends Applet.TextIconApplet {
@@ -90,8 +91,11 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
         this.menuManager.addMenu(this.menu);
-        // 主题 .menu 的 min-width:15em 会撑宽弹窗；用样式表覆盖（内联会被 Cinnamon 定位时的 set_style 冲掉）
+        // 主题 .menu 的 min-width:15em 会撑宽弹窗；样式表已覆盖为 min-width:0。
+        // 弹窗与画布宽度定死为常量：若画布宽度跟随菜单宽度，会形成
+        // 「画布加宽→菜单加宽→画布再加宽」的反馈回路，表盘每次打开偏移 ~8px
         this.menu.actor.add_style_class_name("dial-countdown-menu");
+        this.menu.actor.width = Math.round((AREA_W + 44) * (global.ui_scale || 1));
         this._buildMenu();
         this._sync();
     }
@@ -102,7 +106,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
         this._area = new St.DrawingArea({ reactive: true, width: size, height: size });
         this._canvas = new Clutter.Canvas();
-        this._canvas.set_size(size * S, size * S);
+        this._area.width = Math.round(AREA_W * S);
+        this._canvas.set_size(Math.round(AREA_W * S), Math.round(DIAL_SIZE * S));
         this._area.set_content(this._canvas);
         this._canvas.connect("draw", (canvas, cr, w, h) => this._onDraw(cr, w, h));
 
