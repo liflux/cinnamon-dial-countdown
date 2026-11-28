@@ -83,6 +83,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this._tickId = 0;
         this._lastT = 0;
         this._scrollAcc = 0;   // 平滑滚动增量累积
+        this._alertTimer = 0;  // 到点重复响铃
+        this._alertCount = 0;
 
         this.set_applet_tooltip(this.tr("tooltip"));
         this.set_applet_icon_path(this.metadata.path + "/dial-icon.svg");
@@ -91,6 +93,9 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
         this.menuManager.addMenu(this.menu);
+        this.menu.connect("open-state-changed", (menu, open) => {
+            if (open) this._stopAlert();   // 用户打开弹窗 = 已知悉，停止响铃
+        });
         // 主题 .menu 的 min-width:15em 会撑宽弹窗；样式表已覆盖为 min-width:0。
         // 弹窗与画布宽度定死为常量：若画布宽度跟随菜单宽度，会形成
         // 「画布加宽→菜单加宽→画布再加宽」的反馈回路，表盘每次打开偏移 ~8px
@@ -234,6 +239,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     _reset() {
         this._stopTick();
+        this._stopAlert();
         this._running = false;
         this._paused = false;
         this._total = 0;
@@ -270,17 +276,38 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     _onFinished() {
         Main.notify(this.tr("finishedTitle"), this.tr("finishedBody"));
-        if (this.soundOn) this._playSound();
+        if (this.soundOn) this._startAlert();
     }
 
     _playSound() {
         try {
-            GLib.spawn_command_line_async("canberra-gtk-play -i complete");
+            // 不用 canberra：系统事件音效关闭时它会拒绝播放
+            GLib.spawn_command_line_async("paplay /usr/share/sounds/freedesktop/stereo/complete.oga");
         } catch (e) {
-            try {
-                GLib.spawn_command_line_async(
-                    "paplay /usr/share/sounds/freedesktop/stereo/complete.oga");
-            } catch (e2) {}
+            global.logError("dial-countdown sound: " + e);
+        }
+    }
+
+    _startAlert() {
+        this._stopAlert();
+        this._alertCount = 10;
+        this._playSound();
+        // 重复响铃直到次数用完或用户打开弹窗确认
+        this._alertTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+            this._alertCount -= 1;
+            if (this._alertCount <= 0) {
+                this._alertTimer = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            this._playSound();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopAlert() {
+        if (this._alertTimer) {
+            GLib.source_remove(this._alertTimer);
+            this._alertTimer = 0;
         }
     }
 
@@ -330,6 +357,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     on_applet_removed_from_panel() {
         this._stopTick();
+        this._stopAlert();
         if (this._closeTimer) {
             GLib.source_remove(this._closeTimer);
             this._closeTimer = 0;
