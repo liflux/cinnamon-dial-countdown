@@ -129,9 +129,18 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this.menu.addMenuItem(resetItem);
 
         this._soundItem = new PopupMenu.PopupMenuItem("");
-        this._soundItem.connect("activate", () => {
+        // 覆盖实例的 activate：默认行为是点击即关弹窗；
+        // 这里切换声音状态并保持弹窗打开 1 秒，让用户看到 on/off 变化
+        this._soundItem.activate = () => {
             this.settings.setValue("soundOn", !this.soundOn);
-        });
+            this._sync();
+            if (this._closeTimer) GLib.source_remove(this._closeTimer);
+            this._closeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+                this._closeTimer = 0;
+                this.menu.close();
+                return GLib.SOURCE_REMOVE;
+            });
+        };
         this.menu.addMenuItem(this._soundItem);
     }
 
@@ -321,6 +330,10 @@ class DialCountdownApplet extends Applet.TextIconApplet {
 
     on_applet_removed_from_panel() {
         this._stopTick();
+        if (this._closeTimer) {
+            GLib.source_remove(this._closeTimer);
+            this._closeTimer = 0;
+        }
     }
 }
 
