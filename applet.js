@@ -22,6 +22,8 @@ const STRINGS = {
         pause: "Pause",
         reset: "Reset",
         sound: "Sound alert",
+        on: "on",
+        off: "off",
         finishedTitle: "Countdown finished",
         finishedBody: "Time is up!",
         timeUp: "Time is up",
@@ -35,6 +37,8 @@ const STRINGS = {
         pause: "暂停",
         reset: "归零",
         sound: "声音提示",
+        on: "开",
+        off: "关",
         finishedTitle: "倒计时结束",
         finishedBody: "时间到！",
         timeUp: "时间到",
@@ -118,8 +122,12 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         const resetItem = new PopupMenu.PopupMenuItem(this.tr("reset"));
         resetItem.connect("activate", () => this._reset());
         this.menu.addMenuItem(resetItem);
-        // 声音开关在设置对话框中（Play sound on finish），菜单里不放开关行——
-        // 开关行的主题样式最小宽度会把弹窗撑宽
+
+        this._soundItem = new PopupMenu.PopupMenuItem("");
+        this._soundItem.connect("activate", () => {
+            this.settings.setValue("soundOn", !this.soundOn);
+        });
+        this.menu.addMenuItem(this._soundItem);
     }
 
     on_applet_clicked() {
@@ -269,6 +277,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         else if (this._total > 0 && this._remaining === 0) this.set_applet_label(this.tr("timeUp"));
         else this.set_applet_label("");
         if (this._startItem) this._startItem.label.set_text(this._running ? this.tr("pause") : this.tr("start"));
+        if (this._soundItem) this._soundItem.label.set_text(
+            this.tr("sound") + ": " + (this.soundOn ? this.tr("on") : this.tr("off")));
         this._repaint();
     }
 
@@ -290,6 +300,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
     _applyLang() {   // 跟随系统语言，无手动选项
         let lang = GLib.get_language_names().some((l) => l.indexOf("zh") === 0) ? "zh_CN" : "en";
         this._tr = STRINGS[lang] || STRINGS.en;
+        if (this._soundItem) this._soundItem.setToggleState(!!this.soundOn);
         this._sync();
     }
 
