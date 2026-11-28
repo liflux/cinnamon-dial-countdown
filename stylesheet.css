@@ -1,4 +1,4 @@
-/* 表盘倒计时：默认样式即可，保留文件便于后续自定义 */
+/* 表盘倒计时：覆盖主题 .menu 的 min-width（15em ≈ 375px），否则弹窗被撑宽、表盘偏左 */
 .dial-countdown-menu {
-    padding: 6px;
+    min-width: 0;
 }

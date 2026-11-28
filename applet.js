@@ -27,8 +27,7 @@ const STRINGS = {
         timeUp: "Time is up",
         hintSet: "Slide the hand to set the time",
         hintStart: "Click to start · scroll to adjust",
-        hintReset: "Right-click to reset",
-        langMenu: "Language"
+        hintReset: "Right-click to reset"
     },
     zh_CN: {
         tooltip: "表盘倒计时：滑动指针设定时间，点击开始/暂停，右键归零",
@@ -41,8 +40,7 @@ const STRINGS = {
         timeUp: "时间到",
         hintSet: "滑动指针设定时间",
         hintStart: "点击开始 · 滚轮微调",
-        hintReset: "右键归零",
-        langMenu: "语言"
+        hintReset: "右键归零"
     }
 };
 
@@ -61,9 +59,17 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this.metadata = metadata;
 
         this.settings = new Settings.AppletSettings(this, UUID, instance_id);
-        this.settings.bindProperty(Settings.BindingDirection.IN, "language", "language", () => this._applyLang());
         this.settings.bindProperty(Settings.BindingDirection.IN, "soundOn", "soundOn", null);
         this._applyLang();
+
+        // 样式表不会随 applet 自动挂载（get_stylesheets 里没有），手动加载；
+        // 其中 min-width:0 覆盖主题 .menu 的 15em，否则弹窗被撑宽、表盘偏左
+        try {
+            const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+            theme.load_stylesheet(this.metadata.path + "/stylesheet.css");
+        } catch (e) {
+            global.logError("dial-countdown stylesheet: " + e);
+        }
 
         this._total = 0;       // 目标时长（秒）
         this._remaining = 0;   // 剩余（秒）
@@ -80,8 +86,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
         this.menuManager.addMenu(this.menu);
-        // 主题给 .menu 设了 min-width: 15em，会把弹窗撑宽导致表盘偏左；内联样式优先级最高
-        this.menu.actor.set_style("min-width: 0px;");
+        // 主题 .menu 的 min-width:15em 会撑宽弹窗；用样式表覆盖（内联会被 Cinnamon 定位时的 set_style 冲掉）
+        this.menu.actor.add_style_class_name("dial-countdown-menu");
         this._buildMenu();
         this._sync();
     }
@@ -101,9 +107,7 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         this._area.connect("scroll-event", (a, e) => this._onScroll(e));
 
         const dialItem = new PopupMenu.PopupBaseMenuItem({ reactive: false });
-        // 6.6 的 addActor 无对齐参数：由子 actor 的 x_align 决定居中
-        this._area.x_align = Clutter.ActorAlign.CENTER;
-        this._area.x_fill = false;
+        this._dialItem = dialItem;
         dialItem.addActor(this._area);
         this.menu.addMenuItem(dialItem);
 
@@ -114,16 +118,8 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         const resetItem = new PopupMenu.PopupMenuItem(this.tr("reset"));
         resetItem.connect("activate", () => this._reset());
         this.menu.addMenuItem(resetItem);
-
-        this._soundItem = new PopupMenu.PopupSwitchMenuItem(this.tr("sound"), !!this.soundOn);
-        this._soundItem.connect("toggled", (item, state) => {
-            this.settings.setValue("soundOn", state);
-        });
-        this.menu.addMenuItem(this._soundItem);
-
-        this._langItem = new PopupMenu.PopupMenuItem("");
-        this._langItem.connect("activate", () => this._cycleLang());
-        this.menu.addMenuItem(this._langItem);
+        // 声音开关在设置对话框中（Play sound on finish），菜单里不放开关行——
+        // 开关行的主题样式最小宽度会把弹窗撑宽
     }
 
     on_applet_clicked() {
@@ -273,7 +269,6 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         else if (this._total > 0 && this._remaining === 0) this.set_applet_label(this.tr("timeUp"));
         else this.set_applet_label("");
         if (this._startItem) this._startItem.label.set_text(this._running ? this.tr("pause") : this.tr("start"));
-        if (this._langItem) this._updateLangItem();
         this._repaint();
     }
 
@@ -292,27 +287,10 @@ class DialCountdownApplet extends Applet.TextIconApplet {
         return this._tr[key];
     }
 
-    _applyLang() {
-        let lang = this.language || "auto";
-        if (lang === "auto") {
-            lang = GLib.get_language_names().some((l) => l.indexOf("zh") === 0) ? "zh_CN" : "en";
-        }
+    _applyLang() {   // 跟随系统语言，无手动选项
+        let lang = GLib.get_language_names().some((l) => l.indexOf("zh") === 0) ? "zh_CN" : "en";
         this._tr = STRINGS[lang] || STRINGS.en;
-        if (this._soundItem) this._soundItem.setToggleState(!!this.soundOn);
-        this._updateLangItem();
         this._sync();
-    }
-
-    _updateLangItem() {
-        if (!this._langItem) return; // 构造期间绑定回调会先触发，菜单尚未建立
-        const names = { auto: "Auto", en: "English", zh_CN: "中文" };
-        this._langItem.label.set_text(this.tr("langMenu") + ": " + names[this.language || "auto"]);
-    }
-
-    _cycleLang() {
-        const order = ["auto", "en", "zh_CN"];
-        const next = order[(order.indexOf(this.language || "auto") + 1) % order.length];
-        this.settings.setValue("language", next);   // 触发 _applyLang 回调
     }
 
     _onDraw(cr, w, h) {
